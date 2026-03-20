@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conversation TTS</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap');
+  :root {
+    --bg:#0d0f14;--surface:#151820;--surface2:#1c2030;--border:#252a3a;
+    --accent:#5b6ef5;--accent2:#e05fff;--green:#3dffa0;--red:#ff5c5c;
+    --text:#e8eaf6;--muted:#5a6080;--radius:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;padding:32px 20px;}
+  body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");pointer-events:none;z-index:0;}
+  .container{max-width:900px;margin:0 auto;position:relative;z-index:1;}
+  header{display:flex;align-items:center;gap:16px;margin-bottom:36px;}
+  .logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;}
+  h1{font-size:26px;font-weight:800;letter-spacing:-0.5px;}
+  h1 span{color:var(--accent);}
+  .subtitle{font-size:13px;color:var(--muted);margin-top:2px;}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px;}
+  label{display:block;font-size:11px;font-weight:600;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-bottom:8px;}
+  input,textarea,select{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;padding:10px 12px;transition:border-color .2s;outline:none;}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent);}
+  input[type="password"]{letter-spacing:2px;}
+  textarea{resize:vertical;min-height:180px;line-height:1.7;}
+  select{cursor:pointer;font-family:'Syne',sans-serif;}
+  .speaker-row{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin-bottom:10px;}
+  .speaker-tag{background:var(--surface2);border:1px solid var(--accent);border-radius:6px;padding:9px 10px;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;color:var(--accent);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:8px;font-family:'Syne',sans-serif;font-size:13px;font-weight:600;cursor:pointer;border:none;transition:all .2s;white-space:nowrap;}
+  .btn-primary{background:var(--accent);color:#fff;box-shadow:0 0 20px rgba(91,110,245,.3);}
+  .btn-primary:hover{background:#7080ff;}
+  .btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border);}
+  .btn-secondary:hover{border-color:var(--accent);color:var(--accent);}
+  .btn-accent2{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px;}
+  .section-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+  .section-title::after{content:'';flex:1;height:1px;background:var(--border);}
+  #parsed-preview{display:none;}
+  .preview-line{display:flex;align-items:flex-start;gap:10px;padding:8px 12px;border-radius:7px;margin-bottom:6px;background:var(--surface2);border:1px solid var(--border);font-size:13px;}
+  .spk-badge{font-family:'JetBrains Mono',monospace;font-size:11px;background:var(--accent);color:#fff;border-radius:4px;padding:2px 7px;flex-shrink:0;margin-top:1px;}
+  #output-section{display:none;}
+  .queue-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px 16px;margin-bottom:8px;display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;transition:border-color .3s;}
+  .queue-item.done{border-color:var(--green);}
+  .queue-item.error{border-color:var(--red);}
+  .queue-item.processing{border-color:var(--accent);}
+  .item-num{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);text-align:center;}
+  .item-info .spk{font-size:11px;font-weight:600;color:var(--accent);margin-bottom:2px;}
+  .item-info .txt-preview{font-size:13px;opacity:.85;}
+  .item-status{display:flex;align-items:center;gap:8px;}
+  .status-dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex-shrink:0;}
+  .status-dot.processing{background:var(--accent);animation:pulse 1s infinite;}
+  .status-dot.done{background:var(--green);}
+  .status-dot.error{background:var(--red);}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  audio{height:28px;accent-color:var(--accent);}
+  .progress-wrap{background:var(--surface2);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin:12px 0;height:6px;}
+  .progress-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s;width:0%;}
+  #log{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);max-height:120px;overflow-y:auto;padding:10px;background:var(--bg);border-radius:6px;border:1px solid var(--border);margin-top:8px;line-height:1.8;}
+  #merge-section{display:none;margin-top:16px;}
+  .merge-options{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+  .badge{display:inline-block;background:rgba(91,110,245,.15);color:var(--accent);border-radius:5px;padding:2px 9px;font-size:12px;font-weight:600;margin-left:6px;}
+  .toast{position:fixed;bottom:28px;right:28px;background:var(--surface);border:1px solid var(--green);color:var(--green);border-radius:8px;padding:12px 20px;font-size:13px;font-weight:600;z-index:9999;animation:slideUp .3s ease;display:none;}
+  @keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+  @media(max-width:640px){.grid{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">🎙️</div>
+    <div>
+      <h1>Conversation <span>TTS</span></h1>
+      <div class="subtitle">Multi-speaker · Parallel render · Auto merge</div>
+    </div>
+  </header>
+
+  <div class="card">
+    <div class="section-title">1 · Cấu hình API</div>
+    <div class="grid">
+      <div>
+        <label>API Base URL</label>
+        <input type="text" id="api-url" value="https://aimaxstudio.com/api/v1">
+      </div>
+      <div>
+        <label>X-API-Key</label>
+        <input type="password" id="api-key" placeholder="ak_...">
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="fetchMyVoices()">🔄 Load giọng của tôi</button>
+      <span id="voices-status" style="font-size:12px;color:var(--muted)">Nhập API key rồi nhấn Load</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">2 · Script hội thoại</div>
+    <label style="text-transform:none;letter-spacing:0;font-size:13px;margin-bottom:10px">
+      Định dạng: <code style="color:var(--accent);font-family:'JetBrains Mono',monospace">Speaker 1: nội dung</code> — mỗi dòng một lượt thoại
+    </label>
+    <textarea id="script-input" placeholder="Speaker 1: Xin chào, hôm nay bạn khỏe không?
+Speaker 2: Mình khỏe, cảm ơn bạn!
+Speaker 1: Thật tuyệt vời."></textarea>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="parseScript()">⚡ Phân tích script</button>
+    </div>
+  </div>
+
+  <div class="card" id="voice-map-card" style="display:none">
+    <div class="section-title">3 · Gán giọng nói cho từng speaker</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px">Chọn giọng từ thư viện cá nhân của bạn.</p>
+    <div id="speaker-map"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="startRender()">🚀 Bắt đầu render tất cả</button>
+    </div>
+  </div>
+
+  <div class="card" id="parsed-preview">
+    <div class="section-title">Preview script</div>
+    <div id="preview-lines"></div>
+  </div>
+
+  <div class="card" id="output-section">
+    <div class="section-title">Output · Từng file audio</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div id="progress-text" style="font-size:13px;color:var(--muted)">Đang render...</div>
+      <button class="btn btn-secondary" id="btn-dl-all" onclick="downloadAll()" style="display:none">⬇ Tải tất cả</button>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+    <div id="queue-list"></div>
+    <div id="log"></div>
+    <div id="merge-section">
+      <div class="section-title" style="margin-top:20px">Ghép audio</div>
+      <div class="merge-options">
+        <span style="font-size:13px;color:var(--muted)">Khoảng lặng giữa lượt thoại (ms):</span>
+        <input type="number" id="silence-ms" value="400" style="width:90px" min="0" max="3000" step="100">
+        <button class="btn btn-accent2" onclick="mergeAudio()">✨ Ghép & Tải về</button>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px">Ghép hoàn toàn trong browser. Không upload lên server.</p>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let parsedLines=[], audioBuffers={}, audioCtx=null, myVoices=[];
+
+async function fetchMyVoices(){
+  const apiUrl=document.getElementById('api-url').value.trim().replace(/\/$/,'');
+  const apiKey=document.getElementById('api-key').value.trim();
+  if(!apiUrl||!apiKey) return showToast('Nhập API URL và API Key trước!',true);
+  const st=document.getElementById('voices-status');
+  st.textContent='Đang load...';
+  try{
+    const res=await fetch(apiUrl+'/voices/my',{headers:{'X-API-Key':apiKey}});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data=await res.json();
+    myVoices=(data.voices||[]).map(v=>({
+      voiceId: v.voice_id || String(v.id),
+      userId: v.id,
+      name: v.name||('Voice '+v.id),
+      description: v.description||''
+    }));
+    st.innerHTML='✓ Đã load <span class="badge">'+myVoices.length+' giọng</span>';
+    if(parsedLines.length) rebuildDropdowns();
+    showToast('Đã load '+myVoices.length+' giọng!');
+  }catch(e){
+    st.textContent='✗ '+e.message;
+    showToast('Lỗi: '+e.message,true);
+  }
+}
+
+function parseScript(){
+  const raw=document.getElementById('script-input').value.trim();
+  if(!raw) return showToast('Nhập script trước!',true);
+  parsedLines=[];
+  const speakers=new Set();
+  raw.split('\n').forEach(line=>{
+    line=line.trim();
+    const m=line.match(/^(.+?):\s*(.+)$/);
+    if(m){parsedLines.push({speaker:m[1].trim(),text:m[2].trim()});speakers.add(m[1].trim());}
+  });
+  if(!parsedLines.length) return showToast('Dùng định dạng "Speaker 1: text"',true);
+  const previewEl=document.getElementById('preview-lines');
+  previewEl.innerHTML='';
+  parsedLines.forEach(l=>{
+    const d=document.createElement('div');
+    d.className='preview-line';
+    d.innerHTML='<span class="spk-badge">'+esc(l.speaker)+'</span><span style="line-height:1.5">'+esc(l.text)+'</span>';
+    previewEl.appendChild(d);
+  });
+  document.getElementById('parsed-preview').style.display='block';
+  rebuildDropdowns([...speakers]);
+  document.getElementById('voice-map-card').style.display='block';
+  showToast(parsedLines.length+' lượt thoại, '+speakers.size+' speaker');
+}
+
+function rebuildDropdowns(speakers){
+  if(!speakers) speakers=[...new Set(parsedLines.map(l=>l.speaker))];
+  const mapEl=document.getElementById('speaker-map');
+  const prev={};
+  mapEl.querySelectorAll('select[data-speaker]').forEach(el=>prev[el.dataset.speaker]=el.value);
+  mapEl.innerHTML='';
+  speakers.forEach(spk=>{
+    const row=document.createElement('div');
+    row.className='speaker-row'; row.dataset.speaker=spk;
+    const tag=document.createElement('div');
+    tag.className='speaker-tag'; tag.textContent=spk;
+    const sel=document.createElement('select');
+    sel.dataset.speaker=spk;
+    const opt0=document.createElement('option');
+    opt0.value='';
+    opt0.textContent=myVoices.length?'-- Chọn giọng --':'⚠ Load giọng ở bước 1 trước';
+    sel.appendChild(opt0);
+    myVoices.forEach(v=>{
+      const o=document.createElement('option');
+      o.value=JSON.stringify({voiceId:v.voiceId,userId:v.userId});
+      o.textContent=v.name+(v.description?' · '+v.description:'');
+      sel.appendChild(o);
+    });
+    if(prev[spk]) sel.value=prev[spk];
+    row.appendChild(tag); row.appendChild(sel);
+    mapEl.appendChild(row);
+  });
+}
+
+function getVoiceMap(){
+  const map={};
+  document.querySelectorAll('#speaker-map select[data-speaker]').forEach(el=>{
+    if(el.value) map[el.dataset.speaker]=JSON.parse(el.value);
+  });
+  return map;
+}
+
+async function startRender(){
+  const apiUrl=document.getElementById('api-url').value.trim().replace(/\/$/,'');
+  const apiKey=document.getElementById('api-key').value.trim();
+  const voiceMap=getVoiceMap();
+  if(!apiUrl||!apiKey) return showToast('Nhập API URL và API Key!',true);
+  if(!parsedLines.length) return showToast('Parse script trước!',true);
+  const missing=[...new Set(parsedLines.map(l=>l.speaker).filter(s=>!voiceMap[s]))];
+  if(missing.length) return showToast('Chưa chọn giọng cho: '+missing.join(', '),true);
+
+  audioBuffers={};
+  const outputEl=document.getElementById('output-section');
+  outputEl.style.display='block';
+  document.getElementById('merge-section').style.display='none';
+  document.getElementById('btn-dl-all').style.display='none';
+  document.getElementById('log').textContent='';
+
+  const queueEl=document.getElementById('queue-list');
+  queueEl.innerHTML='';
+  parsedLines.forEach((line,i)=>{
+    const item=document.createElement('div');
+    item.className='queue-item'; item.id='qi-'+i;
+    item.innerHTML=
+      '<div class="item-num">#'+(i+1)+'</div>'+
+      '<div class="item-info"><div class="spk">'+esc(line.speaker)+'</div>'+
+      '<div class="txt-preview">'+esc(line.text.substring(0,90))+(line.text.length>90?'…':'')+'</div></div>'+
+      '<div class="item-status"><div class="status-dot pending" id="dot-'+i+'"></div>'+
+      '<span id="status-'+i+'" style="font-size:12px;color:var(--muted)">chờ</span></div>';
+    queueEl.appendChild(item);
+  });
+
+  outputEl.scrollIntoView({behavior:'smooth',block:'start'});
+  logMsg('Bắt đầu render...');
+  let done=0;
+  updateProgress(0,parsedLines.length);
+
+  for(let i=0;i<parsedLines.length;i+=3){
+    const chunk=[];
+    for(let j=i;j<Math.min(i+3,parsedLines.length);j++) chunk.push(j);
+    await Promise.all(chunk.map(async idx=>{
+      const line=parsedLines[idx];
+      const voice=voiceMap[line.speaker];
+      setItemState(idx,'processing','đang render…');
+      try{
+        const buf=await renderLine(apiUrl,apiKey,voice,line.text,idx);
+        audioBuffers[idx]=buf;
+        setItemState(idx,'done','xong');
+        addAudioPlayer(idx,buf);
+        logMsg('✓ #'+(idx+1)+' ('+line.speaker+')');
+      }catch(e){
+        setItemState(idx,'error','lỗi');
+        logMsg('✗ #'+(idx+1)+' lỗi: '+e.message);
+      }
+      done++;
+      updateProgress(done,parsedLines.length);
+    }));
+  }
+
+  document.getElementById('progress-text').textContent='Hoàn tất: '+Object.keys(audioBuffers).length+'/'+parsedLines.length+' file';
+  document.getElementById('btn-dl-all').style.display='';
+  document.getElementById('merge-section').style.display='block';
+  showToast('Render xong!');
+}
+
+async function renderLine(apiUrl,apiKey,voice,text,idx){
+  // Dùng FormData theo đúng API docs (-F parameters)
+  const form=new FormData();
+  form.append('text',text);
+  // Ưu tiên voice_id string, fallback user_voice_id integer
+  if(voice.voiceId && voice.voiceId!='null'){
+    form.append('voice_id',voice.voiceId);
+  } else {
+    form.append('user_voice_id',String(voice.userId));
+  }
+
+  const submitRes=await fetch(apiUrl+'/tts/generate',{
+    method:'POST',
+    headers:{'X-API-Key':apiKey},
+    body:form
+  });
+  if(!submitRes.ok){
+    const err=await submitRes.text().catch(()=>submitRes.statusText);
+    throw new Error('Submit '+submitRes.status+': '+err);
+  }
+  const json=await submitRes.json();
+  const jobId=json.job_id||json.id;
+  if(!jobId) throw new Error('Không nhận được job_id');
+  logMsg('  #'+(idx+1)+' job_id='+jobId);
+
+  // Poll /tts/jobs/{job_id} (có chữ s)
+  return await pollJob(apiUrl,apiKey,jobId,idx);
+}
+
+async function pollJob(apiUrl,apiKey,jobId,idx){
+  for(let i=0;i<120;i++){
+    await sleep(2000);
+    const res=await fetch(apiUrl+'/tts/jobs/'+jobId,{headers:{'X-API-Key':apiKey}});
+    if(!res.ok) throw new Error('Poll '+res.status);
+    const data=await res.json();
+    const status=(data.status||'').toLowerCase();
+    logMsg('  #'+(idx+1)+' status='+status+' progress='+JSON.stringify(data.progress||{}));
+
+    // Kiểm tra có chunks hoàn chỉnh chưa
+    const chunks=data.chunks||[];
+    const doneChunks=chunks.filter(c=>c.success&&c.cdn_url);
+
+    if(status==='completed'||status==='done'||status==='success'||status==='finished'){
+      if(doneChunks.length===0) throw new Error('Không có audio chunk nào');
+      // Tải và ghép tất cả chunks
+      return await downloadAndMergeChunks(doneChunks);
+    }
+    if(status==='failed'||status==='error') throw new Error(data.message||'Job thất bại');
+
+    // Nếu progress completed === total thì cũng xong
+    if(data.progress&&data.progress.total>0&&data.progress.completed===data.progress.total&&doneChunks.length>0){
+      return await downloadAndMergeChunks(doneChunks);
+    }
+
+    if(i>0&&i%5===0) logMsg('  #'+(idx+1)+' chờ '+((i+1)*2)+'s…');
+  }
+  throw new Error('Timeout sau 4 phút');
+}
+
+async function downloadAndMergeChunks(chunks){
+  // Sắp xếp theo index
+  chunks.sort((a,b)=>a.index-b.index);
+  if(chunks.length===1){
+    const res=await fetch(chunks[0].cdn_url);
+    if(!res.ok) throw new Error('Download chunk HTTP '+res.status);
+    return await res.arrayBuffer();
+  }
+  // Nhiều chunks: tải tất cả rồi ghép
+  const bufs=await Promise.all(chunks.map(async c=>{
+    const r=await fetch(c.cdn_url);
+    if(!r.ok) throw new Error('Download chunk '+c.index+' HTTP '+r.status);
+    return await r.arrayBuffer();
+  }));
+  // Ghép binary
+  const total=bufs.reduce((s,b)=>s+b.byteLength,0);
+  const merged=new Uint8Array(total);
+  let offset=0;
+  bufs.forEach(b=>{merged.set(new Uint8Array(b),offset);offset+=b.byteLength;});
+  return merged.buffer;
+}
+
+async function mergeAudio(){
+  const silenceMs=parseInt(document.getElementById('silence-ms').value)||400;
+  const indices=Object.keys(audioBuffers).map(Number).sort((a,b)=>a-b);
+  if(!indices.length) return showToast('Không có audio!',true);
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  logMsg('Đang merge...');
+  const decoded=[];
+  for(const idx of indices){
+    try{
+      const buf=await audioCtx.decodeAudioData(audioBuffers[idx].slice(0));
+      decoded.push(buf);
+    }catch(e){
+      logMsg('  skip #'+(idx+1)+' decode lỗi: '+e.message);
+    }
+  }
+  if(!decoded.length) return showToast('Không decode được audio nào!',true);
+  const sr=decoded[0].sampleRate;
+  const numCh=Math.max(...decoded.map(b=>b.numberOfChannels));
+  const silSamples=Math.floor(sr*silenceMs/1000);
+  const total=decoded.reduce((s,b)=>s+b.length,0)+silSamples*(decoded.length-1);
+  const merged=audioCtx.createBuffer(numCh,total,sr);
+  let offset=0;
+  decoded.forEach((buf,i)=>{
+    for(let ch=0;ch<numCh;ch++){
+      const src=ch<buf.numberOfChannels?buf.getChannelData(ch):new Float32Array(buf.length);
+      merged.getChannelData(ch).set(src,offset);
+    }
+    offset+=buf.length;
+    if(i<decoded.length-1) offset+=silSamples;
+  });
+  const blob=audioBufferToWav(merged);
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='conversation_merged.wav';a.click();
+  URL.revokeObjectURL(url);
+  logMsg('✓ Đã xuất conversation_merged.wav');
+  showToast('Đã tải conversation_merged.wav!');
+}
+
+function audioBufferToWav(buffer){
+  const numCh=buffer.numberOfChannels,len=buffer.length,sr=buffer.sampleRate;
+  const ab=new ArrayBuffer(44+len*numCh*2),view=new DataView(ab);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)view.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');view.setUint32(4,36+len*numCh*2,true);
+  ws(8,'WAVE');ws(12,'fmt ');
+  view.setUint32(16,16,true);view.setUint16(20,1,true);
+  view.setUint16(22,numCh,true);view.setUint32(24,sr,true);
+  view.setUint32(28,sr*numCh*2,true);view.setUint16(32,numCh*2,true);
+  view.setUint16(34,16,true);ws(36,'data');view.setUint32(40,len*numCh*2,true);
+  let off=44;
+  for(let i=0;i<len;i++) for(let ch=0;ch<numCh;ch++){
+    const s=Math.max(-1,Math.min(1,buffer.getChannelData(ch)[i]));
+    view.setInt16(off,s<0?s*0x8000:s*0x7FFF,true);off+=2;
+  }
+  return new Blob([ab],{type:'audio/wav'});
+}
+
+function downloadAll(){
+  Object.keys(audioBuffers).map(Number).sort((a,b)=>a-b).forEach(idx=>{
+    const url=URL.createObjectURL(new Blob([audioBuffers[idx]]));
+    const a=document.createElement('a');
+    a.href=url;
+    a.download=String(idx+1).padStart(2,'0')+'_'+parsedLines[idx].speaker.replace(/\s+/g,'_')+'.mp3';
+    a.click();URL.revokeObjectURL(url);
+  });
+}
+
+function setItemState(idx,state,label){
+  const item=document.getElementById('qi-'+idx);
+  const dot=document.getElementById('dot-'+idx);
+  const st=document.getElementById('status-'+idx);
+  if(item) item.className='queue-item '+state;
+  if(dot) dot.className='status-dot '+state;
+  if(st) st.textContent=label;
+}
+
+function addAudioPlayer(idx,arrayBuffer){
+  const item=document.getElementById('qi-'+idx);
+  if(!item) return;
+  const url=URL.createObjectURL(new Blob([arrayBuffer],{type:'audio/mpeg'}));
+  const statusEl=item.querySelector('.item-status');
+  const audio=document.createElement('audio');
+  audio.controls=true;audio.src=url;
+  const dlBtn=document.createElement('a');
+  dlBtn.href=url;
+  dlBtn.download=String(idx+1).padStart(2,'0')+'_'+parsedLines[idx].speaker.replace(/\s+/g,'_')+'.mp3';
+  dlBtn.style.cssText='font-size:18px;text-decoration:none;cursor:pointer;margin-left:4px';
+  dlBtn.textContent='⬇';
+  statusEl.innerHTML='';
+  statusEl.appendChild(audio);
+  statusEl.appendChild(dlBtn);
+}
+
+function updateProgress(done,total){
+  document.getElementById('progress-bar').style.width=(total?done/total*100:0)+'%';
+  document.getElementById('progress-text').textContent='Đang render: '+done+'/'+total;
+}
+function logMsg(msg){const el=document.getElementById('log');el.textContent+=msg+'\n';el.scrollTop=el.scrollHeight;}
+function showToast(msg,isError=false){
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.style.borderColor=isError?'var(--red)':'var(--green)';
+  t.style.color=isError?'var(--red)':'var(--green)';
+  t.style.display='block';
+  clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',3500);
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+</script>
+</body>
+</html>
